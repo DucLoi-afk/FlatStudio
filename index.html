@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>FlatStudio ABC v6</title>
+  <title>FlatStudio ABC v6.1</title>
   <script src="https://cdn.jsdelivr.net/npm/abcjs@6.4.4/dist/abcjs-basic-min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/soundfont-player@0.12.0/dist/soundfont-player.min.js"></script>
   <style>
@@ -279,7 +279,7 @@
     <!-- Top Library & Auth Bar -->
     <div class="topbar">
       <div class="topbar-left">
-        <div class="brand">FlatStudio ABC v6</div>
+        <div class="brand">FlatStudio ABC v6.1</div>
         <select id="song-select" class="song-select" onchange="onSelectSongChange()" title="Chọn bài trong thư viện">
           <option value="">-- Đang tải danh sách bài... --</option>
         </select>
@@ -415,7 +415,7 @@
       </div>
     </div>
 
-    <div id="status" class="status">Đang khởi tạo FlatStudio ABC v6...</div>
+    <div id="status" class="status">Đang khởi tạo FlatStudio ABC v6.1...</div>
   </div>
 
   <!-- Admin PIN Modal -->
@@ -475,11 +475,12 @@ Z2 | "G" B B c d | "D" d c B A | "G" G G A B | "G" B3/2 "D" A1/2 A2 |]`;
     let sfBusGain = null;
     let sfInstruments = {};
     let melodyMasterGain = null;
-    let melodySourceNode = null;
+    let melodySourceNodes = [];
     let fallbackSynthControl = null;
     let styleMasterGain = null;
     let activeStyleNodes = [];
     let activeCountInNodes = [];
+    let statusDelayTimer = null;
     let autoStopTimer = null;
 
     // =========================================================================
@@ -567,7 +568,6 @@ Z2 | "G" B B c d | "D" d c B A | "G" G G A B | "G" B3/2 "D" A1/2 A2 |]`;
         return;
       }
       if (!API_URL) {
-        // Offline / chưa gắn GAS URL -> cho mở thẳng chế độ Admin để test giao diện
         isAdmin = true;
         applyAdminUI();
         setStatus("Chế độ Offline (chưa cấu hình API_URL): Đã mở giao diện Edit cục bộ.");
@@ -590,7 +590,6 @@ Z2 | "G" B B c d | "D" d c B A | "G" G G A B | "G" B3/2 "D" A1/2 A2 |]`;
 
     async function callGasPost(payload) {
       if (!API_URL) throw new Error("Chưa cấu hình API_URL trong index.html");
-      // Dùng text/plain để tránh lỗi CORS preflight với Google Apps Script
       const res = await fetch(API_URL, {
         method: "POST",
         headers: { "Content-Type": "text/plain;charset=utf-8" },
@@ -887,7 +886,7 @@ K:C
     }
 
     // =========================================================================
-    // ABC NOTE EDITING & SVG HIGHLIGHTING (V5 Bugs Fixed)
+    // ABC NOTE EDITING & SVG HIGHLIGHTING
     // =========================================================================
     function trimSpanToText(text, start, end) {
       let s = Math.max(0, Math.min(text.length, start));
@@ -1037,7 +1036,6 @@ K:C
       renderAll(false);
     }
 
-    // Fix Bug 4: Highlight dựa theo vị trí ký tự (selectedSpan) trong visualObj mới sau mỗi lần render
     function highlightSelectedSvgNote() {
       const paper = document.getElementById("paper");
       if (!paper) return;
@@ -1051,7 +1049,7 @@ K:C
           for (const voice of staff.voices) {
             for (const el of voice) {
               if (el.el_type === "note" && typeof el.startChar === "number" && typeof el.endChar === "number") {
-                const overlaps = el.startChar <= selectedSpan.start && el.endChar >= selectedSpan.end
+                const overlaps = (el.startChar <= selectedSpan.start && el.endChar >= selectedSpan.end)
                               || (selectedSpan.start >= el.startChar && selectedSpan.start < el.endChar);
                 if (overlaps && el.abselem && Array.isArray(el.abselem.elemset)) {
                   el.abselem.elemset.forEach(svgNode => {
@@ -1105,7 +1103,11 @@ K:C
     }
 
     // =========================================================================
-    // AUDIO ENGINE V6 (Separate Melody/Chord Vol + True Tuning Sync + Zero Drift)
+    // AUDIO ENGINE V6.1
+    // Fixes:
+    //  1) Use primedSynth.audioBuffers (abcjs 6.4.4 array) for sample-accurate sync & live melody volume
+    //  2) Lock accompaniment barSec/secPerBeat directly to visualObj.millisecondsPerMeasure()
+    //  3) Transpose both root and bass note on slash chords (e.g. G/B -> A/C#)
     // =========================================================================
     function getSharedAudioContext() {
       const AC = window.AudioContext || window.webkitAudioContext;
@@ -1215,15 +1217,20 @@ K:C
     }
 
     function stopAudio() {
+      if (statusDelayTimer) {
+        clearTimeout(statusDelayTimer);
+        statusDelayTimer = null;
+      }
       if (autoStopTimer) {
         clearTimeout(autoStopTimer);
         autoStopTimer = null;
       }
-      if (melodySourceNode) {
-        try { melodySourceNode.stop(); } catch (e) {}
-        try { melodySourceNode.disconnect(); } catch (e) {}
-        melodySourceNode = null;
-      }
+      melodySourceNodes.forEach(src => {
+        try { src.stop(); } catch (e) {}
+        try { src.disconnect(); } catch (e) {}
+      });
+      melodySourceNodes = [];
+
       if (melodyMasterGain) {
         try { melodyMasterGain.disconnect(); } catch (e) {}
         melodyMasterGain = null;
@@ -1295,18 +1302,28 @@ K:C
       return countBeats * secPerBeat;
     }
 
-    // --- Chord & Bar Extraction ---
-    function transposeChordName(chordText, semitones) {
-      if (!chordText || !semitones) return chordText;
-      const m = chordText.match(/^([A-G])([#b]?)(.*)$/);
-      if (!m) return chordText;
+    // --- Chord & Bar Extraction (Fix 3: Slash chord bass transpose) ---
+    function transposeNoteName(noteStr, semitones) {
+      const m = noteStr.match(/^([A-G])([#b]?)(.*)$/);
+      if (!m) return noteStr;
       let pc = ROOT_PC[m[1]];
-      if (pc === undefined) return chordText;
+      if (pc === undefined) return noteStr;
       if (m[2] === "#") pc += 1;
       if (m[2] === "b") pc -= 1;
       const nextPc = ((pc + semitones) % 12 + 12) % 12;
       const names = ["C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"];
       return names[nextPc] + (m[3] || "");
+    }
+
+    function transposeChordName(chordText, semitones) {
+      if (!chordText || !semitones) return chordText;
+      const parts = chordText.split("/");
+      const main = transposeNoteName(parts[0].trim(), semitones);
+      if (parts.length > 1 && parts[1].trim()) {
+        const bass = transposeNoteName(parts[1].trim(), semitones);
+        return main + "/" + bass;
+      }
+      return main;
     }
 
     function parseChordToMidis(rawChord, transposeSemitones) {
@@ -1327,7 +1344,7 @@ K:C
       let bassMidi = 48 + rootPc;
 
       if (parts[1]) {
-        const bm = parts[1].match(/^([A-G])([#b]?)$/);
+        const bm = parts[1].trim().match(/^([A-G])([#b]?)$/);
         if (bm) {
           let bpc = ROOT_PC[bm[1]];
           if (bm[2] === "#") bpc += 1;
@@ -1521,7 +1538,7 @@ K:C
       }
     }
 
-    function startStyleAccompaniment(ctx, meta, transpose, style, volRatio, tuningHz, startTimeOrigin, secPerBeat) {
+    function startStyleAccompaniment(ctx, meta, transpose, style, volRatio, tuningHz, startTimeOrigin, barSec, secPerBeat) {
       stopStyleAccompaniment();
       if (style === "off" || !meta.bars.length) return 0;
 
@@ -1529,8 +1546,6 @@ K:C
       master.gain.setValueAtTime(Math.max(0.0001, Math.min(1.0, volRatio)), ctx.currentTime);
       master.connect(ctx.destination);
       styleMasterGain = master;
-
-      const barSec = meta.beatsPerBar * secPerBeat;
 
       function scheduleSegment(seg, barStartTime) {
         const parsed = parseChordToMidis(seg.chord, transpose);
@@ -1604,15 +1619,14 @@ K:C
       return meta.bars.length * barSec;
     }
 
-    // --- SoundFont Accompaniment (Routed via persistent sfBusGain for live volume control) ---
-    function scheduleSoundFontAccompaniment(ctx, meta, transpose, style, tuningHz, startTimeOrigin, secPerBeat, chordInst, bassInst) {
+    // --- SoundFont Accompaniment ---
+    function scheduleSoundFontAccompaniment(ctx, meta, transpose, style, tuningHz, startTimeOrigin, barSec, secPerBeat, chordInst, bassInst) {
       stopStyleAccompaniment();
       if (style === "off" || !meta.bars.length) return 0;
 
       if (sfBusGain) sfBusGain.gain.setValueAtTime(getChordVolRatio(), ctx.currentTime);
 
       const detuneCents = 1200 * Math.log2(tuningHz / 440);
-      const barSec = meta.beatsPerBar * secPerBeat;
 
       function playSF(inst, midi, time, dur, gain) {
         try {
@@ -1725,16 +1739,23 @@ K:C
         }
         setStatus("Đang nạp âm thanh...");
 
-        // Fix Bug 3: KHÔNG vẽ lại #paper ở đây để tránh làm mất clickListener!
         const visualObj = currentVisualObj || ABCJS.renderAbc("*", raw, { visualTranspose: transpose })[0];
         const meta = extractBarsAndMeta(raw);
 
-        // Nạp song song cả giai điệu (abcjs) và SoundFont đệm để không làm trễ count-in
+        // Fix 2: Lấy trực tiếp độ dài 1 ô nhịp mà abcjs sử dụng để khóa cứng tempo 2 bè
+        const msPerMeasure = (visualObj && typeof visualObj.millisecondsPerMeasure === "function")
+          ? visualObj.millisecondsPerMeasure()
+          : (meta.beatsPerBar * (60 / meta.bpm) * 1000);
+        const safeMsPerMeasure = (Number.isFinite(msPerMeasure) && msPerMeasure > 0)
+          ? msPerMeasure
+          : (meta.beatsPerBar * (60 / meta.bpm) * 1000);
+
         const synth = new ABCJS.synth.CreateSynth();
         const melodyTask = (async () => {
           await synth.init({
             visualObj,
             audioContext,
+            millisecondsPerMeasure: safeMsPerMeasure,
             options: {
               soundFontUrl: "https://paulrosen.github.io/midi-js-soundfonts/abcjs/",
               chordsOff: style !== "off"
@@ -1758,12 +1779,13 @@ K:C
         const [primedSynth, sfReady] = await Promise.all([melodyTask, sfTask]);
         if (!isPlaying) return;
 
-        // Tỷ lệ đồng bộ dây (440Hz -> 1.0; 442Hz -> 1.004545) giúp giai điệu & đệm khóa chặt 100% cao độ + nhịp
+        // Tỷ lệ đồng bộ dây (440Hz -> 1.0; 442Hz -> 1.004545) áp dụng đều cho cả melody & đệm
         const rateRatio = tuningHz / 440;
-        const secPerBeat = (60 / meta.bpm) / rateRatio;
+        const barSec = (safeMsPerMeasure / 1000) / rateRatio;
+        const secPerBeat = barSec / Math.max(1, meta.beatsPerBar);
         const countBeats = Math.max(1, Math.round(meta.beatsPerBar));
 
-        // Chốt đồng hồ phần cứng AudioContext (Zero-drift)
+        // Chốt mốc thời gian trên đồng hồ phần cứng AudioContext
         const countInStart = audioContext.currentTime + 0.08;
         let countInSec = 0;
         if (useCountIn) {
@@ -1772,48 +1794,54 @@ K:C
         }
         const startOrigin = countInStart + countInSec;
 
-        // 1. Lên lịch Giai điệu qua GainNode riêng (chỉnh volume & mute trực tiếp tức thì)
+        // Fix 1: Đọc đúng mảng primedSynth.audioBuffers của abcjs 6.4.4
+        const melodyBuffers = (Array.isArray(primedSynth.audioBuffers) && primedSynth.audioBuffers.length)
+          ? primedSynth.audioBuffers.filter(Boolean)
+          : (primedSynth.audioBuffer ? [primedSynth.audioBuffer] : []);
+
         let melodyDur = 0;
-        if (primedSynth.audioBuffer) {
+        if (melodyBuffers.length > 0) {
           melodyMasterGain = audioContext.createGain();
           melodyMasterGain.gain.setValueAtTime(getMelodyVolRatio(), audioContext.currentTime);
           melodyMasterGain.connect(audioContext.destination);
 
-          const src = audioContext.createBufferSource();
-          src.buffer = primedSynth.audioBuffer;
-          src.playbackRate.setValueAtTime(rateRatio, startOrigin);
-          src.connect(melodyMasterGain);
-          src.start(startOrigin);
-          melodySourceNode = src;
-          melodyDur = primedSynth.audioBuffer.duration / rateRatio;
+          melodySourceNodes = [];
+          melodyBuffers.forEach(buf => {
+            const src = audioContext.createBufferSource();
+            src.buffer = buf;
+            src.playbackRate.setValueAtTime(rateRatio, startOrigin);
+            src.connect(melodyMasterGain);
+            src.start(startOrigin);
+            melodySourceNodes.push(src);
+            melodyDur = Math.max(melodyDur, buf.duration / rateRatio);
+          });
         } else {
-          // Fallback nếu phiên bản abcjs không expose audioBuffer
           fallbackSynthControl = primedSynth;
           const delayMs = Math.max(0, (startOrigin - audioContext.currentTime) * 1000);
           setTimeout(() => { if (isPlaying && fallbackSynthControl) fallbackSynthControl.start(); }, delayMs);
           melodyDur = primedSynth.duration || 0;
         }
 
-        // 2. Lên lịch Nhạc đệm chính xác tại startOrigin
+        // Lên lịch nhạc đệm dùng đúng barSec & secPerBeat của abcjs tại đúng startOrigin
         let accompDur = 0;
         if (style !== "off") {
           if (engine === "soundfont" && sfReady) {
             accompDur = scheduleSoundFontAccompaniment(
-              audioContext, meta, transpose, style, tuningHz, startOrigin, secPerBeat, sfReady[0], sfReady[1]
+              audioContext, meta, transpose, style, tuningHz, startOrigin, barSec, secPerBeat, sfReady[0], sfReady[1]
             );
           } else {
             accompDur = startStyleAccompaniment(
-              audioContext, meta, transpose, style, getChordVolRatio(), tuningHz, startOrigin, secPerBeat
+              audioContext, meta, transpose, style, getChordVolRatio(), tuningHz, startOrigin, barSec, secPerBeat
             );
           }
         }
 
         const totalSec = Math.max(melodyDur, accompDur, 2);
         const startDelayMs = Math.max(0, (startOrigin - audioContext.currentTime) * 1000);
-        setTimeout(() => {
+        statusDelayTimer = setTimeout(() => {
           if (isPlaying) {
             const mTxt = isMelodyMuted || getMelodyVolRatio() === 0 ? "Giai điệu: Tắt" : `Giai điệu: ${Math.round(getMelodyVolRatio()*100)}%`;
-            setStatus(`Đang phát • ${mTxt} • Đệm: ${style} • ${tuningHz} Hz`);
+            setStatus(`Đang phát • ${mTxt} • Đệm: ${style} • ${tuningHz} Hz${transpose ? ` • Transpose: ${transpose > 0 ? "+" : ""}${transpose}` : ""}`);
           }
         }, startDelayMs);
 
