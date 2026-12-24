@@ -176,8 +176,7 @@ window.FLATSTUDIO_STYLES = {
       { beat: 1.66, role: "chord", note: "all",  dur: 0.45, vel: 0.34 },
       { beat: 2.66, role: "chord", note: "all",  dur: 0.55, vel: 0.38 }
     ]
-  }
-},
+  },
 // Dán các block bên dưới vào trong window.FLATSTUDIO_STYLES của file styles.js
   mma_bossa: {
   "label": "MMA: Bossa Nova",
@@ -1951,5 +1950,5 @@ window.FLATSTUDIO_STYLES = {
       "vel": 0.45
     }
   ]
+}
 };
-
