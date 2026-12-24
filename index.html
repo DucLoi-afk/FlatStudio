@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>FlatStudio ABC v6.1</title>
+  <title>FlatStudio ABC v6.2</title>
   <script src="https://cdn.jsdelivr.net/npm/abcjs@6.4.4/dist/abcjs-basic-min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/soundfont-player@0.12.0/dist/soundfont-player.min.js"></script>
   <style>
@@ -279,7 +279,7 @@
     <!-- Top Library & Auth Bar -->
     <div class="topbar">
       <div class="topbar-left">
-        <div class="brand">FlatStudio ABC v6.1</div>
+        <div class="brand">FlatStudio ABC v6.2</div>
         <select id="song-select" class="song-select" onchange="onSelectSongChange()" title="Chọn bài trong thư viện">
           <option value="">-- Đang tải danh sách bài... --</option>
         </select>
@@ -415,7 +415,7 @@
       </div>
     </div>
 
-    <div id="status" class="status">Đang khởi tạo FlatStudio ABC v6.1...</div>
+    <div id="status" class="status">Đang khởi tạo FlatStudio ABC v6.2...</div>
   </div>
 
   <!-- Admin PIN Modal -->
@@ -1374,10 +1374,21 @@ K:C
       return num / Math.max(1, den);
     }
 
-    function assignEqualFallbackBeats(chords, beatsPerBar) {
+    // Ép cứng tỉ lệ chia hợp âm trong 1 ô nhịp (không phụ thuộc vào trường độ nốt giai điệu)
+    function assignFixedChordBeats(chords, beatsPerBar, num, den) {
       const k = chords.length;
-      if (k === 1) return [{ startBeat: 0, endBeat: beatsPerBar, chord: chords[0] }];
+      if (k === 1) {
+        return [{ startBeat: 0, endBeat: beatsPerBar, chord: chords[0] }];
+      }
       if (k === 2) {
+        // Nhịp 3/4: tỉ lệ 2:1 (2 phách + 1 phách); các nhịp khác: chia đôi 1:1
+        if ((num === 3 && den === 4) || Math.abs(beatsPerBar - 3) < 0.01) {
+          const split = (beatsPerBar * 2) / 3;
+          return [
+            { startBeat: 0, endBeat: split, chord: chords[0] },
+            { startBeat: split, endBeat: beatsPerBar, chord: chords[1] }
+          ];
+        }
         const half = beatsPerBar / 2;
         return [
           { startBeat: 0, endBeat: half, chord: chords[0] },
@@ -1385,6 +1396,7 @@ K:C
         ];
       }
       if (k === 3) {
+        // 3 hợp âm: tỉ lệ cứng 2:1:1
         const unit = beatsPerBar / 4;
         return [
           { startBeat: 0, endBeat: unit * 2, chord: chords[0] },
@@ -1459,16 +1471,7 @@ K:C
         if (chordEvents.length === 0) {
           if (lastChord) segments = [{ startBeat: 0, endBeat: beatsPerBar, chord: lastChord }];
         } else {
-          const allDistinct = chordEvents.every((ev, idx) => idx === 0 ? true : ev.beat > chordEvents[idx - 1].beat);
-          if (allDistinct && currentBeat > 0 && currentBeat <= beatsPerBar * 1.25) {
-            for (let i = 0; i < chordEvents.length; i++) {
-              const startB = i === 0 ? 0 : chordEvents[i].beat;
-              const endB = (i + 1 < chordEvents.length) ? chordEvents[i + 1].beat : beatsPerBar;
-              segments.push({ startBeat: startB, endBeat: Math.max(startB + 0.25, endB), chord: chordEvents[i].chord });
-            }
-          } else {
-            segments = assignEqualFallbackBeats(chordEvents.map(e => e.chord), beatsPerBar);
-          }
+          segments = assignFixedChordBeats(chordEvents.map(e => e.chord), beatsPerBar, num, den);
         }
         bars.push({ isMultiRest: false, segments });
       }
