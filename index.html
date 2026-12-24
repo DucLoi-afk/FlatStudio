@@ -3,9 +3,10 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>FlatStudio ABC v6.2</title>
+  <title>FlatStudio ABC v7</title>
   <script src="https://cdn.jsdelivr.net/npm/abcjs@6.4.4/dist/abcjs-basic-min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/soundfont-player@0.12.0/dist/soundfont-player.min.js"></script>
+  <script src="styles.js"></script>
   <style>
     :root {
       --bg: #f4f6fb;
@@ -279,7 +280,7 @@
     <!-- Top Library & Auth Bar -->
     <div class="topbar">
       <div class="topbar-left">
-        <div class="brand">FlatStudio ABC v6.2</div>
+        <div class="brand">FlatStudio ABC v7</div>
         <select id="song-select" class="song-select" onchange="onSelectSongChange()" title="Chọn bài trong thư viện">
           <option value="">-- Đang tải danh sách bài... --</option>
         </select>
@@ -329,13 +330,6 @@
         </select>
         <select id="style-sel" onchange="onStyleChange()">
           <option value="off">Tắt đệm</option>
-          <option value="ballad" selected>Ballad</option>
-          <option value="pop">Pop</option>
-          <option value="classic">Classic (Alberti)</option>
-          <option value="waltz">Waltz (3/4)</option>
-          <option value="arpeggio">Arpeggio</option>
-          <option value="pad">Strings Pad</option>
-          <option value="bossa">Bossa Nova</option>
         </select>
         <input type="range" id="chord-vol" class="vol-slider" min="0" max="100" value="45" oninput="onChordVolChange()" />
         <span id="chord-vol-val" class="vol-val">45%</span>
@@ -408,14 +402,14 @@
       </div>
       <div class="paper-wrap">
         <div class="song-header">
-          <h2 id="display-title">Giai điệu mẫu (FlatStudio ABC)</h2>
+          <h2 id="display-title">Ode to Joy (Beethoven)</h2>
           <span id="display-note"></span>
         </div>
         <div id="paper"></div>
       </div>
     </div>
 
-    <div id="status" class="status">Đang khởi tạo FlatStudio ABC v6.2...</div>
+    <div id="status" class="status">Đang khởi tạo FlatStudio ABC v7...</div>
   </div>
 
   <!-- Admin PIN Modal -->
@@ -440,12 +434,16 @@
     const API_URL = "https://script.google.com/macros/s/AKfycbwdTQRmDO8ZE1KV4bDBNkcHPaveS2inYkjKXqf1Xuv38CzJO3sG8qrfRAshQzbZOEkS/exec";
 
     const SAMPLE_ABC = `X:1
-T:Giai điệu mẫu (FlatStudio ABC)
+T:Ode to Joy (Beethoven)
+C:L. v. Beethoven
 M:4/4
 L:1/4
-Q:1/4=110
-K:G
-Z2 | "G" B B c d | "D" d c B A | "G" G G A B | "G" B3/2 "D" A1/2 A2 |]`;
+Q:1/4=112
+K:D
+"D" F F G A | "A7" A G F E | "D" D D E F | "D" F3/2 "A7" E1/2 E2 |
+"D" F F G A | "A7" A G F E | "D" D D E F | "A7" E3/2 "D" D1/2 D2 |
+"A" E E "D" F D | "A" E F/2G/2 "D" F D | "A" E F/2G/2 "D" F "E7" E | "Em7" D E "A7" A,2 |
+"D" F F G A | "A7" A G F E | "D" D D E F | "A7" E3/2 "D" D1/2 D2 |]`;
 
     const LETTER_SEMITONE = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
     const SEMITONE_TO_ABC = ["C", "^C", "D", "^D", "E", "F", "^F", "G", "^G", "A", "^A", "B"];
@@ -704,7 +702,7 @@ Z2 | "G" B B c d | "D" d c B A | "G" G G A B | "G" B3/2 "D" A1/2 A2 |]`;
       if (!API_URL) {
         songsList = [{
           id: "local_sample",
-          title: "Giai điệu mẫu (Offline)",
+          title: "Ode to Joy (D Major)",
           artist_or_note: "Chưa gắn API_URL",
           abc_content: SAMPLE_ABC,
           default_style: "ballad",
@@ -1541,94 +1539,108 @@ K:C
       }
     }
 
-    function startStyleAccompaniment(ctx, meta, transpose, style, volRatio, tuningHz, startTimeOrigin, barSec, secPerBeat) {
+    // =========================================================================
+    // DATA-DRIVEN STYLE ENGINE V7 (Đọc pattern từ styles.js)
+    // =========================================================================
+    function getStyleRegistry() {
+      return window.FLATSTUDIO_STYLES || {};
+    }
+
+    function populateStyleDropdown() {
+      const sel = document.getElementById("style-sel");
+      if (!sel) return;
+      const prev = sel.value || "ballad";
+      sel.innerHTML = '<option value="off">Tắt đệm</option>';
+      const reg = getStyleRegistry();
+      Object.keys(reg).forEach(key => {
+        const opt = document.createElement("option");
+        opt.value = key;
+        opt.textContent = reg[key].label || key;
+        sel.appendChild(opt);
+      });
+      if (prev === "off" || reg[prev]) {
+        sel.value = prev;
+      } else if (reg.ballad) {
+        sel.value = "ballad";
+      }
+    }
+
+    function resolvePatternMidis(ev, parsed) {
+      const { bass, voicing } = parsed;
+      if (ev.role === "bass") {
+        if (ev.note === "5th") return [bass + 7];
+        if (ev.note === "root_oct") return [bass + 12];
+        return [bass];
+      }
+      // role === "chord"
+      if (ev.note === "all") return voicing;
+      if (ev.note === "alberti_low") return [bass];
+      if (ev.note === "alberti_mid") return [voicing[1] !== undefined ? voicing[1] - 12 : bass + 4];
+      if (ev.note === "alberti_high") return [voicing[2] !== undefined ? voicing[2] - 12 : bass + 7];
+      if (typeof ev.note === "number") {
+        return [voicing[ev.note % voicing.length]];
+      }
+      return voicing;
+    }
+
+    function forEachPatternEvent(meta, transpose, styleDef, startTimeOrigin, barSec, secPerBeat, emitNote) {
+      const loopBeats = Math.max(1, Number(styleDef.loopBeats) || 4);
+      const pattern = Array.isArray(styleDef.pattern) ? styleDef.pattern : [];
+
+      meta.bars.forEach((bar, idx) => {
+        if (bar.isMultiRest || !bar.segments || !bar.segments.length) return;
+        const barStart = startTimeOrigin + idx * barSec;
+
+        bar.segments.forEach(seg => {
+          const parsed = parseChordToMidis(seg.chord, transpose);
+          if (!parsed) return;
+          const segBeats = Math.max(0.25, seg.endBeat - seg.startBeat);
+          const segStart = barStart + seg.startBeat * secPerBeat;
+
+          // Lặp chu kỳ pattern cho đến hết segBeats (tự cắt gọn nếu hợp âm ngắn hơn loopBeats)
+          for (let offset = 0; offset < segBeats - 0.001; offset += loopBeats) {
+            for (const ev of pattern) {
+              const relBeat = offset + (Number(ev.beat) || 0);
+              if (relBeat >= segBeats - 0.01) continue;
+              const remainingBeats = segBeats - relBeat;
+              const durBeats = Math.min(Math.max(0.12, Number(ev.dur) || 0.5), remainingBeats + 0.15);
+              const t = segStart + relBeat * secPerBeat;
+              const durSec = durBeats * secPerBeat;
+              const vel = Math.max(0.05, Math.min(1.0, Number(ev.vel) || 0.4));
+              const midis = resolvePatternMidis(ev, parsed);
+              emitNote(ev, midis, t, durSec, vel);
+            }
+          }
+        });
+      });
+
+      return meta.bars.length * barSec;
+    }
+
+    function startStyleAccompaniment(ctx, meta, transpose, styleKey, volRatio, tuningHz, startTimeOrigin, barSec, secPerBeat) {
       stopStyleAccompaniment();
-      if (style === "off" || !meta.bars.length) return 0;
+      const styleDef = getStyleRegistry()[styleKey];
+      if (!styleDef || !meta.bars.length) return 0;
 
       const master = ctx.createGain();
       master.gain.setValueAtTime(Math.max(0.0001, Math.min(1.0, volRatio)), ctx.currentTime);
       master.connect(ctx.destination);
       styleMasterGain = master;
 
-      function scheduleSegment(seg, barStartTime) {
-        const parsed = parseChordToMidis(seg.chord, transpose);
-        if (!parsed) return;
-        const { bass, voicing } = parsed;
-        const segBeats = Math.max(0.5, seg.endBeat - seg.startBeat);
-        const segStart = barStartTime + seg.startBeat * secPerBeat;
-        const segSec = segBeats * secPerBeat;
-
-        if (style === "ballad") {
-          triggerWarmVoice(ctx, master, bass, segStart, segSec * 0.95, 0.22, tuningHz, "bass");
-          const steps = Math.max(1, Math.round(segBeats * 2));
-          const stepSec = segSec / steps;
-          const order = [0, 1, 2, 1, 0, 2, 1, 2];
-          for (let s = 0; s < steps; s++) {
-            const note = voicing[order[s % order.length] % voicing.length];
-            triggerWarmVoice(ctx, master, note, segStart + s * stepSec, stepSec * 1.6, 0.12, tuningHz, "piano");
-          }
-        } else if (style === "pop") {
-          triggerWarmVoice(ctx, master, bass, segStart, segSec * 0.85, 0.24, tuningHz, "bass");
-          const hits = Math.max(1, Math.round(segBeats));
-          for (let b = 0; b < hits; b++) {
-            const t = segStart + b * secPerBeat;
-            const accent = (b % 2 === 0) ? 0.11 : 0.08;
-            voicing.forEach(m => triggerWarmVoice(ctx, master, m, t, secPerBeat * 0.65, accent, tuningHz, "piano"));
-          }
-        } else if (style === "classic") {
-          const low = bass;
-          const mid = voicing[1] !== undefined ? voicing[1] - 12 : bass + 4;
-          const high = voicing[2] !== undefined ? voicing[2] - 12 : bass + 7;
-          const pattern = [low, high, mid, high];
-          const steps = Math.max(4, Math.round(segBeats * 2));
-          const stepSec = segSec / steps;
-          for (let s = 0; s < steps; s++) {
-            const vel = (s % 4 === 0) ? 0.18 : 0.11;
-            triggerWarmVoice(ctx, master, pattern[s % 4], segStart + s * stepSec, stepSec * 1.25, vel, tuningHz, "piano");
-          }
-        } else if (style === "waltz") {
-          triggerWarmVoice(ctx, master, bass, segStart, secPerBeat * 0.95, 0.24, tuningHz, "bass");
-          const beats = Math.max(1, Math.round(segBeats));
-          for (let b = 1; b < beats; b++) {
-            const t = segStart + b * secPerBeat;
-            voicing.forEach(m => triggerWarmVoice(ctx, master, m, t, secPerBeat * 0.6, 0.095, tuningHz, "piano"));
-          }
-        } else if (style === "arpeggio") {
-          triggerWarmVoice(ctx, master, bass, segStart, segSec * 0.95, 0.2, tuningHz, "bass");
-          const steps = Math.max(2, Math.round(segBeats * 2));
-          const stepSec = segSec / steps;
-          for (let s = 0; s < steps; s++) {
-            triggerWarmVoice(ctx, master, voicing[s % voicing.length], segStart + s * stepSec, stepSec * 1.8, 0.12, tuningHz, "piano");
-          }
-        } else if (style === "pad") {
-          triggerWarmVoice(ctx, master, bass, segStart, segSec * 0.98, 0.18, tuningHz, "bass");
-          voicing.forEach(m => triggerWarmVoice(ctx, master, m, segStart, segSec * 0.98, 0.09, tuningHz, "pad"));
-        } else if (style === "bossa") {
-          triggerWarmVoice(ctx, master, bass, segStart, secPerBeat * 1.4, 0.22, tuningHz, "bass");
-          if (segBeats >= 2.5) triggerWarmVoice(ctx, master, bass + 7, segStart + secPerBeat * 2, secPerBeat * 1.4, 0.18, tuningHz, "bass");
-          [0, 1.5, 3].forEach(off => {
-            if (off < segBeats) voicing.forEach(m => triggerWarmVoice(ctx, master, m, segStart + off * secPerBeat, secPerBeat * 0.6, 0.09, tuningHz, "piano"));
-          });
-        }
-      }
-
-      meta.bars.forEach((bar, idx) => {
-        if (!bar.isMultiRest && bar.segments && bar.segments.length) {
-          const barStart = startTimeOrigin + idx * barSec;
-          bar.segments.forEach(seg => scheduleSegment(seg, barStart));
-        }
+      const synthChordVoice = styleDef.instruments?.synthChord || "piano";
+      return forEachPatternEvent(meta, transpose, styleDef, startTimeOrigin, barSec, secPerBeat, (ev, midis, t, durSec, vel) => {
+        const instType = (ev.role === "bass") ? "bass" : synthChordVoice;
+        const gainScale = (ev.role === "bass") ? 0.30 : (midis.length > 1 ? 0.22 : 0.28);
+        midis.forEach(m => triggerWarmVoice(ctx, master, m, t, durSec, vel * gainScale, tuningHz, instType));
       });
-
-      return meta.bars.length * barSec;
     }
 
-    // --- SoundFont Accompaniment ---
-    function scheduleSoundFontAccompaniment(ctx, meta, transpose, style, tuningHz, startTimeOrigin, barSec, secPerBeat, chordInst, bassInst) {
+    function scheduleSoundFontAccompaniment(ctx, meta, transpose, styleKey, tuningHz, startTimeOrigin, barSec, secPerBeat, chordInst, bassInst) {
       stopStyleAccompaniment();
-      if (style === "off" || !meta.bars.length) return 0;
+      const styleDef = getStyleRegistry()[styleKey];
+      if (!styleDef || !meta.bars.length) return 0;
 
       if (sfBusGain) sfBusGain.gain.setValueAtTime(getChordVolRatio(), ctx.currentTime);
-
       const detuneCents = 1200 * Math.log2(tuningHz / 440);
 
       function playSF(inst, midi, time, dur, gain) {
@@ -1642,73 +1654,14 @@ K:C
         } catch (e) {}
       }
 
-      meta.bars.forEach((bar, idx) => {
-        if (bar.isMultiRest || !bar.segments || !bar.segments.length) return;
-        const barStart = startTimeOrigin + idx * barSec;
-        bar.segments.forEach(seg => {
-          const parsed = parseChordToMidis(seg.chord, transpose);
-          if (!parsed) return;
-          const { bass, voicing } = parsed;
-          const segBeats = Math.max(0.5, seg.endBeat - seg.startBeat);
-          const segStart = barStart + seg.startBeat * secPerBeat;
-          const segSec = segBeats * secPerBeat;
-
-          if (style === "ballad") {
-            playSF(bassInst, bass - 12, segStart, segSec * 0.95, 0.7);
-            const steps = Math.max(1, Math.round(segBeats * 2));
-            const stepSec = segSec / steps;
-            const order = [0, 1, 2, 1, 0, 2, 1, 2];
-            for (let s = 0; s < steps; s++) {
-              const note = voicing[order[s % order.length] % voicing.length];
-              playSF(chordInst, note, segStart + s * stepSec, stepSec * 1.8, 0.45);
-            }
-          } else if (style === "pop") {
-            playSF(bassInst, bass - 12, segStart, segSec * 0.85, 0.75);
-            const hits = Math.max(1, Math.round(segBeats));
-            for (let b = 0; b < hits; b++) {
-              const t = segStart + b * secPerBeat;
-              const g = (b % 2 === 0) ? 0.42 : 0.28;
-              voicing.forEach(m => playSF(chordInst, m, t, secPerBeat * 0.7, g));
-            }
-          } else if (style === "classic") {
-            const low = bass;
-            const mid = voicing[1] !== undefined ? voicing[1] - 12 : bass + 4;
-            const high = voicing[2] !== undefined ? voicing[2] - 12 : bass + 7;
-            const pat = [low, high, mid, high];
-            const steps = Math.max(4, Math.round(segBeats * 2));
-            const stepSec = segSec / steps;
-            for (let s = 0; s < steps; s++) {
-              const vel = (s % 4 === 0) ? 0.52 : 0.34;
-              playSF(chordInst, pat[s % 4], segStart + s * stepSec, stepSec * 1.3, vel);
-            }
-          } else if (style === "waltz") {
-            playSF(bassInst, bass - 12, segStart, secPerBeat * 0.95, 0.75);
-            const beats = Math.max(1, Math.round(segBeats));
-            for (let b = 1; b < beats; b++) {
-              const t = segStart + b * secPerBeat;
-              voicing.forEach(m => playSF(chordInst, m, t, secPerBeat * 0.65, 0.35));
-            }
-          } else if (style === "arpeggio") {
-            playSF(bassInst, bass - 12, segStart, segSec * 0.95, 0.65);
-            const steps = Math.max(2, Math.round(segBeats * 2));
-            const stepSec = segSec / steps;
-            for (let s = 0; s < steps; s++) {
-              playSF(chordInst, voicing[s % voicing.length], segStart + s * stepSec, stepSec * 1.9, 0.42);
-            }
-          } else if (style === "pad") {
-            playSF(bassInst, bass - 12, segStart, segSec * 0.98, 0.55);
-            voicing.forEach(m => playSF(chordInst, m, segStart, segSec * 0.98, 0.36));
-          } else if (style === "bossa") {
-            playSF(bassInst, bass - 12, segStart, secPerBeat * 1.4, 0.7);
-            if (segBeats >= 2.5) playSF(bassInst, bass - 5, segStart + secPerBeat * 2, secPerBeat * 1.4, 0.6);
-            [0, 1.5, 3].forEach(off => {
-              if (off < segBeats) voicing.forEach(m => playSF(chordInst, m, segStart + off * secPerBeat, secPerBeat * 0.65, 0.34));
-            });
-          }
+      return forEachPatternEvent(meta, transpose, styleDef, startTimeOrigin, barSec, secPerBeat, (ev, midis, t, durSec, vel) => {
+        const isBass = ev.role === "bass";
+        const inst = isBass ? bassInst : chordInst;
+        midis.forEach(m => {
+          const pitch = isBass ? (m - 12) : m;
+          playSF(inst, pitch, t, durSec, vel);
         });
       });
-
-      return meta.bars.length * barSec;
     }
 
     async function toggleAudio() {
@@ -1769,13 +1722,13 @@ K:C
         })();
 
         let sfTask = Promise.resolve(null);
-        if (style !== "off" && engine === "soundfont") {
-          const chordInstName = (style === "pad") ? "string_ensemble_1"
-                              : (style === "bossa") ? "acoustic_guitar_nylon"
-                              : "acoustic_grand_piano";
+        const styleDef = getStyleRegistry()[style];
+        if (style !== "off" && styleDef && engine === "soundfont") {
+          const chordInstName = styleDef.instruments?.chord || "acoustic_grand_piano";
+          const bassInstName = styleDef.instruments?.bass || "acoustic_bass";
           sfTask = Promise.all([
             loadSoundFontInstrument(audioContext, chordInstName),
-            loadSoundFontInstrument(audioContext, "acoustic_bass")
+            loadSoundFontInstrument(audioContext, bassInstName)
           ]);
         }
 
@@ -1883,6 +1836,7 @@ K:C
 
     // Init
     async function boot() {
+      populateStyleDropdown();
       loadLocalPrefs();
       applyAdminUI();
       await Promise.all([
