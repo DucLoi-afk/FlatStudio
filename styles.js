@@ -686,3 +686,111 @@ window.FLATSTUDIO_STYLES = {
     }
   ]
 },
+// =========================================================================
+// ASIAN STYLES PACK — Dán vào bên trong window.FLATSTUDIO_STYLES (styles.js)
+// Sử dụng nhạc cụ chuẩn General MIDI có sẵn trên MusyngKite SoundFont:
+//   - koto (Đàn Tranh / Guzheng)
+//   - orchestral_harp (Harp rải kiểu Ghibli / Nhạc Hoa)
+//   - acoustic_guitar_nylon, acoustic_grand_piano, string_ensemble_1
+// =========================================================================
+
+  co_phong_koto: {
+    label: "Á Đông: Cổ Phong (Đàn Tranh / Koto)",
+    instruments: { chord: "koto", bass: "acoustic_bass", synthChord: "piano" },
+    loopBeats: 4,
+    pattern: [
+      { beat: 0,    role: "bass",  note: "root", dur: 2.0,  vel: 0.65 },
+      { beat: 0,    role: "chord", note: 0,      dur: 0.75, vel: 0.58 },
+      { beat: 0.5,  role: "chord", note: 2,      dur: 0.75, vel: 0.52 },
+      { beat: 1,    role: "chord", note: 1,      dur: 0.75, vel: 0.50 },
+      { beat: 1.5,  role: "chord", note: 2,      dur: 0.75, vel: 0.46 },
+      { beat: 2,    role: "bass",  note: "5th",  dur: 1.8,  vel: 0.58 },
+      { beat: 2,    role: "chord", note: 0,      dur: 0.75, vel: 0.56 },
+      { beat: 2.5,  role: "chord", note: 1,      dur: 0.75, vel: 0.48 },
+      { beat: 3,    role: "chord", note: 2,      dur: 0.75, vel: 0.52 },
+      { beat: 3.25, role: "chord", note: 1,      dur: 0.5,  vel: 0.44 },
+      { beat: 3.5,  role: "chord", note: 0,      dur: 0.6,  vel: 0.46 }
+    ]
+  },
+
+  ghibli_harp: {
+    label: "Á Đông: Anime / Ghibli (Harp rải êm)",
+    instruments: { chord: "orchestral_harp", bass: "acoustic_bass", synthChord: "piano" },
+    loopBeats: 4,
+    pattern: [
+      { beat: 0,   role: "bass",  note: "root", dur: 3.8, vel: 0.60 },
+      { beat: 0,   role: "chord", note: 0,      dur: 1.2, vel: 0.48 },
+      { beat: 0.5, role: "chord", note: 1,      dur: 1.2, vel: 0.44 },
+      { beat: 1,   role: "chord", note: 2,      dur: 1.2, vel: 0.46 },
+      { beat: 1.5, role: "chord", note: 3,      dur: 1.2, vel: 0.42 },
+      { beat: 2,   role: "chord", note: 2,      dur: 1.2, vel: 0.44 },
+      { beat: 2.5, role: "chord", note: 1,      dur: 1.2, vel: 0.40 },
+      { beat: 3,   role: "chord", note: 0,      dur: 1.0, vel: 0.42 },
+      { beat: 3.5, role: "chord", note: 2,      dur: 0.8, vel: 0.38 }
+    ]
+  },
+
+  vpop_ballad: {
+    label: "Á Đông: V-Pop / C-Pop Ballad (Rải chậm)",
+    instruments: { chord: "acoustic_grand_piano", bass: "acoustic_bass", synthChord: "piano" },
+    loopBeats: 4,
+    pattern: [
+      { beat: 0,   role: "bass",  note: "root", dur: 3.8, vel: 0.72 },
+      { beat: 0,   role: "chord", note: "all",  dur: 1.4, vel: 0.42 },
+      { beat: 1.5, role: "chord", note: 2,      dur: 0.8, vel: 0.36 },
+      { beat: 2,   role: "chord", note: 1,      dur: 0.9, vel: 0.38 },
+      { beat: 2.5, role: "chord", note: 0,      dur: 0.8, vel: 0.36 },
+      { beat: 3,   role: "chord", note: "all",  dur: 0.9, vel: 0.40 },
+      { beat: 3.5, role: "chord", note: 2,      dur: 0.6, vel: 0.34 }
+    ]
+  },
+
+  slow_surf_vn: {
+    label: "Á Đông: Slow Surf / Nhạc Trữ Tình (Chùm 3)",
+    instruments: { chord: "acoustic_guitar_nylon", bass: "acoustic_bass", synthChord: "piano" },
+    loopBeats: 4,
+    pattern: [
+      { beat: 0,    role: "bass",  note: "root", dur: 1.9,  vel: 0.74 },
+      { beat: 0.33, role: "chord", note: 0,      dur: 0.45, vel: 0.38 },
+      { beat: 0.66, role: "chord", note: 1,      dur: 0.45, vel: 0.38 },
+      { beat: 1,    role: "chord", note: 2,      dur: 0.45, vel: 0.42 },
+      { beat: 1.33, role: "chord", note: 1,      dur: 0.45, vel: 0.36 },
+      { beat: 1.66, role: "chord", note: 0,      dur: 0.45, vel: 0.36 },
+      { beat: 2,    role: "bass",  note: "5th",  dur: 1.9,  vel: 0.66 },
+      { beat: 2.33, role: "chord", note: 0,      dur: 0.45, vel: 0.38 },
+      { beat: 2.66, role: "chord", note: 1,      dur: 0.45, vel: 0.38 },
+      { beat: 3,    role: "chord", note: 2,      dur: 0.45, vel: 0.42 },
+      { beat: 3.33, role: "chord", note: 1,      dur: 0.45, vel: 0.36 },
+      { beat: 3.66, role: "chord", note: 0,      dur: 0.45, vel: 0.36 }
+    ]
+  },
+
+  dan_ca_34: {
+    label: "Á Đông: Dân Ca / Ru 3/4 (Koto + Bass)",
+    instruments: { chord: "koto", bass: "acoustic_bass", synthChord: "piano" },
+    loopBeats: 3,
+    pattern: [
+      { beat: 0,   role: "bass",  note: "root", dur: 1.8, vel: 0.68 },
+      { beat: 0,   role: "chord", note: 0,      dur: 0.9, vel: 0.50 },
+      { beat: 1,   role: "chord", note: 1,      dur: 0.9, vel: 0.46 },
+      { beat: 1.5, role: "chord", note: 2,      dur: 0.7, vel: 0.44 },
+      { beat: 2,   role: "chord", note: 1,      dur: 0.9, vel: 0.44 }
+    ]
+  },
+
+  shamisen_folk: {
+    label: "Á Đông: Shamisen / Nhịp Dân Gian Nhật",
+    instruments: { chord: "shamisen", bass: "acoustic_bass", synthChord: "piano" },
+    loopBeats: 4,
+    pattern: [
+      { beat: 0,   role: "bass",  note: "root", dur: 0.9,  vel: 0.76 },
+      { beat: 0,   role: "chord", note: 0,      dur: 0.45, vel: 0.56 },
+      { beat: 0.5, role: "chord", note: 2,      dur: 0.45, vel: 0.48 },
+      { beat: 1,   role: "chord", note: 0,      dur: 0.45, vel: 0.52 },
+      { beat: 2,   role: "bass",  note: "5th",  dur: 0.9,  vel: 0.70 },
+      { beat: 2,   role: "chord", note: 2,      dur: 0.45, vel: 0.54 },
+      { beat: 2.5, role: "chord", note: 1,      dur: 0.45, vel: 0.48 },
+      { beat: 3,   role: "chord", note: 0,      dur: 0.45, vel: 0.52 },
+      { beat: 3.5, role: "chord", note: 2,      dur: 0.45, vel: 0.50 }
+    ]
+  },
