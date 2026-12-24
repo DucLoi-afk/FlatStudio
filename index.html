@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>FlatStudio ABC v7</title>
+  <title>FlatStudio ABC v7.2</title>
   <script src="https://cdn.jsdelivr.net/npm/abcjs@6.4.4/dist/abcjs-basic-min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/soundfont-player@0.12.0/dist/soundfont-player.min.js"></script>
   <script src="styles.js"></script>
@@ -280,7 +280,7 @@
     <!-- Top Library & Auth Bar -->
     <div class="topbar">
       <div class="topbar-left">
-        <div class="brand">FlatStudio ABC v7</div>
+        <div class="brand">FlatStudio ABC v7.2</div>
         <select id="song-select" class="song-select" onchange="onSelectSongChange()" title="Chọn bài trong thư viện">
           <option value="">-- Đang tải danh sách bài... --</option>
         </select>
@@ -317,6 +317,22 @@
 
       <div class="group">
         <span class="lbl">Giai điệu:</span>
+        <select id="melody-inst" title="Chọn tiếng nhạc cụ cho giai điệu" onchange="saveLocalPrefs()">
+          <option value="40" selected>Violin</option>
+          <option value="0">Piano</option>
+          <option value="4">Electric Piano</option>
+          <option value="24">Guitar Nylon</option>
+          <option value="25">Guitar Steel</option>
+          <option value="42">Cello</option>
+          <option value="41">Viola</option>
+          <option value="73">Flute (Sáo)</option>
+          <option value="71">Clarinet</option>
+          <option value="65">Saxophone</option>
+          <option value="56">Trumpet</option>
+          <option value="21">Accordion</option>
+          <option value="46">Harp</option>
+          <option value="107">Koto (Đàn Tranh)</option>
+        </select>
         <button id="btn-melody-mute" class="btn-mute" onclick="toggleMelodyMute()" title="Tắt/Bật nhanh tiếng giai điệu để tập theo nhạc đệm">🔊</button>
         <input type="range" id="melody-vol" class="vol-slider" min="0" max="100" value="80" oninput="onMelodyVolChange()" />
         <span id="melody-vol-val" class="vol-val">80%</span>
@@ -409,7 +425,7 @@
       </div>
     </div>
 
-    <div id="status" class="status">Đang khởi tạo FlatStudio ABC v7...</div>
+    <div id="status" class="status">Đang khởi tạo FlatStudio ABC v7.2...</div>
   </div>
 
   <!-- Admin PIN Modal -->
@@ -495,12 +511,15 @@ K:D
     }
 
     function loadLocalPrefs() {
+      const mInst = safeStorageGet("fs_melody_inst", "40");
       const mVol = safeStorageGet("fs_melody_vol", "80");
       const cVol = safeStorageGet("fs_chord_vol", "45");
       const hz = safeStorageGet("fs_tuning_hz", "440");
       const eng = safeStorageGet("fs_engine", "soundfont");
       const ci = safeStorageGet("fs_countin", "true");
 
+      const mInstEl = document.getElementById("melody-inst");
+      if (mInstEl) mInstEl.value = mInst;
       document.getElementById("melody-vol").value = mVol;
       document.getElementById("melody-vol-val").textContent = mVol + "%";
       document.getElementById("chord-vol").value = cVol;
@@ -511,6 +530,7 @@ K:D
     }
 
     function saveLocalPrefs() {
+      safeStorageSet("fs_melody_inst", document.getElementById("melody-inst").value);
       safeStorageSet("fs_melody_vol", document.getElementById("melody-vol").value);
       safeStorageSet("fs_chord_vol", document.getElementById("chord-vol").value);
       safeStorageSet("fs_tuning_hz", document.getElementById("tuning-hz").value);
@@ -670,7 +690,8 @@ K:D
       document.getElementById("song-title").value = song.title || "";
       document.getElementById("song-note").value = song.artist_or_note || "";
       document.getElementById("abc-editor").value = song.abc_content || SAMPLE_ABC;
-      document.getElementById("style-sel").value = song.default_style || "ballad";
+      const stKey = song.default_style || "ballad";
+      document.getElementById("style-sel").value = (stKey === "off" || getStyleRegistry()[stKey]) ? stKey : "ballad";
       document.getElementById("transpose-sel").value = String(song.default_transpose || 0);
       selectedSpan = null;
       isDirty = false;
@@ -1552,12 +1573,32 @@ K:C
       const prev = sel.value || "ballad";
       sel.innerHTML = '<option value="off">Tắt đệm</option>';
       const reg = getStyleRegistry();
+
+      const preferredOrder = ["Cơ bản", "Á Đông", "Latin", "Jazz"];
+      const buckets = {};
       Object.keys(reg).forEach(key => {
-        const opt = document.createElement("option");
-        opt.value = key;
-        opt.textContent = reg[key].label || key;
-        sel.appendChild(opt);
+        const g = (reg[key].group || "Khác").trim();
+        if (!buckets[g]) buckets[g] = [];
+        buckets[g].push({ key, label: reg[key].label || key });
       });
+
+      const groupNames = [
+        ...preferredOrder.filter(g => buckets[g] && buckets[g].length),
+        ...Object.keys(buckets).filter(g => !preferredOrder.includes(g))
+      ];
+
+      groupNames.forEach(gName => {
+        const og = document.createElement("optgroup");
+        og.label = gName;
+        buckets[gName].forEach(item => {
+          const opt = document.createElement("option");
+          opt.value = item.key;
+          opt.textContent = item.label;
+          og.appendChild(opt);
+        });
+        sel.appendChild(og);
+      });
+
       if (prev === "off" || reg[prev]) {
         sel.value = prev;
       } else if (reg.ballad) {
@@ -1706,6 +1747,7 @@ K:C
           ? msPerMeasure
           : (meta.beatsPerBar * (60 / meta.bpm) * 1000);
 
+        const melodyProgram = parseInt(document.getElementById("melody-inst")?.value ?? "40", 10);
         const synth = new ABCJS.synth.CreateSynth();
         const melodyTask = (async () => {
           await synth.init({
@@ -1713,6 +1755,7 @@ K:C
             audioContext,
             millisecondsPerMeasure: safeMsPerMeasure,
             options: {
+              program: Number.isFinite(melodyProgram) ? melodyProgram : 40,
               soundFontUrl: "https://paulrosen.github.io/midi-js-soundfonts/abcjs/",
               chordsOff: style !== "off"
             }
